@@ -19,6 +19,7 @@ Datenmodell, gleiche Backups.
 | Heute: Tagesmengen der Familie, Schnellwahl, klassische Größen, Rückgängig | ✅ |
 | Standardnutzer je Gerät (★), Favoriten per Kontextmenü löschen | ✅ — nur in der nativen App |
 | Statistik: 7-Tage-Balken, 30-Tage-Linie, Ziel-Linie (Swift Charts) | ✅ |
+| Verlauf: Diagramme für 7 Tage, 30 Tage, 6 Monate, 1 Jahr je Nutzer — der Server rechnet, die App zeichnet | ✅ |
 | Einstellungen: Nutzer, Tagesziele, Favoriten, Backup/Export, Zertifikate | ✅ |
 | Design „Minze & Honig 2.0“ inkl. Dark Mode, Figtree gebundelt, Dynamic Type | ✅ |
 | Übernahme von Einstellungen und lokaler DB aus der Flutter-Version | ✅ |
@@ -29,11 +30,13 @@ Datenmodell, gleiche Backups.
 
 ## Version
 
-**1.3.1** (Build 2) — Oberfläche auf „Minze & Honig 2.0“ umgestellt. Davor **1.3.0** (Build 1) — erste native Ausgabe. Gegenüber der Flutter-App 1.2.0
+**1.4.0** (Build 3) — neue Ansicht „Verlauf“ mit Diagrammen. Davor **1.3.1** (Build 2) — Oberfläche auf „Minze & Honig 2.0“ umgestellt, und **1.3.0** (Build 1) — erste native Ausgabe. Gegenüber der Flutter-App 1.2.0
 neu: Standardnutzer je Gerät, Favoriten per Kontextmenü löschen, p12-Import
 für mTLS, Übernahme von Flutter-Daten und -Einstellungen. Major/Minor gilt
 über alle Plattformen (Spec 8), Patch darf divergieren. Die Version steht als
-`MARKETING_VERSION` im Target, nicht in der Info.plist.
+`MARKETING_VERSION` im Target (alle drei Targets gleich), nicht in der
+Info.plist. App Store Connect lehnt bekannte Versionen ab: vor jedem Upload
+`MARKETING_VERSION` bzw. `CURRENT_PROJECT_VERSION` anheben.
 
 ## Voraussetzungen
 
@@ -64,16 +67,24 @@ TrinkTracker/
     ServiceFactory.swift       createConfiguredEntryService(...)
     TrinkError.swift, TrinkValidation.swift
   State/AppStore.swift         Bindeglied zur UI (@Observable, @MainActor)
+  State/VerlaufModell.swift    Ansicht „Verlauf“: woher die Antwort kommt (Server,
+                               Zwischenspeicher oder mitgelieferte Beispielantwort)
   Theme/MhTheme.swift          Minze & Honig 2.0: Rollen, Figtree, Abstände
   Theme/MhBausteine.swift      Bausteine des Designsystems
-  Views/                       Root · Heute · Statistik · Nutzer · Einstellungen · Dialoge
+  Theme/MhVerlauf.swift        Ansicht „Verlauf“ (Guide-Baustein, ohne SwiftUI): Modell
+                               des Verlauf-Vertrags, Leser, Maße, Speicher, Lader
+  Theme/MhDiagramm.swift       Ansicht „Verlauf“ (Guide-Baustein, Swift Charts): Balken,
+                               Kurve, Ring, Legende, Hinweis beim Antippen, Tabelle
+  Views/                       Root · Heute · Statistik · Verlauf · Nutzer · Einstellungen · Dialoge
+  Beispiele/trinken-*.json     erfundene Beispielantworten für den lokalen Modus
   Debug/                       Testdaten für Bildschirmfotos (nur Debug)
   Fonts/                       Figtree (Lizenz in licenses/)
   Assets.xcassets/             App-Icon (light/dark/tinted), Akzent, Launch, Liniensymbole
 Config/TrinkTracker-Info.plist
 Design/                        App-Icon-Generator + SVG-Vorschauen (nicht Teil des Builds)
 TrinkTrackerTests/             Swift Testing: Berlin-Zeit, Modelle, Validierung,
-                               Einstellungen, Offline-Queue, SQLite, PEM/DER
+                               Einstellungen, Offline-Queue, SQLite, PEM/DER, Verlauf;
+                               dazu MhVerlaufTests (XCTest, Tests des Guide-Bausteins)
 TrinkTrackerUITests/           ScreenshotTests (Bildschirmfotos im Workflow)
 .github/workflows/             ci.yml, screenshots.yml
 ```
@@ -98,6 +109,46 @@ einer angekommenen Anfrage eine Doppel-Anlage.
 **Queue-Kennung** ist `trink:<mode>|<baseUrl>`. Modi und URLs haben damit
 getrennte Warteschlangen; ein URL-Wechsel legt eine neue an und lässt die alte
 unberührt, ein Rückwechsel nimmt sie wieder auf.
+
+### Ansicht „Verlauf“ (Diagramme)
+
+Der Segmentschalter unter dem Titel hat drei Abschnitte: **Heute | Statistik |
+Verlauf**. Der Verlauf zeigt für 7 Tage, 30 Tage (Standard), 6 Monate und
+1 Jahr die Kennzahlen und Diagramme, die auch die Webseite zeigt: Trinkmenge
+pro Tag des gewählten Nutzers (mit Tagesziel-Linie, erreichte Tage
+hervorgehoben), den Vergleich der Nutzer als Kurve und die Getränke als Ring.
+Die Nutzerwahl ist dieselbe wie in „Heute“ und „Statistik“ — der dort
+gewählte Nutzer gilt auch hier. Die vorhandene „Statistik“ ist unverändert.
+
+**Der Server rechnet, die App zeichnet nur.** Sie holt
+`GET <Basis-URL>?action=verlauf&zeitraum=7t|30t|6m|1j&user_id=N` (Schutz wie
+bei allen anderen Aufrufen) und zeichnet, was im JSON steht — in der
+Reihenfolge des Servers, mit dessen Titeln, Namen, Einheiten und Farbrollen
+(`data-1` … `data-6`). Format: „Verlauf-Vertrag“, Version 1 (im Design-Guide,
+`docs/verlauf-vertrag.md`). In der App gibt es dafür keine Bündelung, keine
+Durchschnitte und keine Zeitzonenlogik; nur die Prozentanteile im Ring, die
+Summe im Hinweis und die Achsenskala entstehen in der Oberfläche. Kommt
+später ein Diagramm dazu, ändert sich nur der Server. Eine unbekannte
+Diagrammart wird übersprungen; bei einer anderen Vertragsversion steht ein
+Hinweis, dass die App ein Update braucht.
+
+| Betrieb | Was zu sehen ist |
+|---|---|
+| Server erreichbar | die frische Antwort; sie wird je Zugang (Modus + Basis-URL), Zeitraum und Nutzer im Caches-Ordner abgelegt |
+| ohne Verbindung | die zuletzt geladene Antwort mit „Stand: … · ohne Verbindung“; wurde die Auswahl nie geladen, ein Satz und „Erneut versuchen“ |
+| Server lehnt ab (400, 401, 404 …) | die Fehlermeldung, nie ein alter Stand |
+| lokaler Modus (SQLite) | eine fest mitgelieferte, erfundene Beispielantwort, als „Beispieldaten“ gekennzeichnet — bewusst keine zweite Rechenlogik in der App |
+
+Geladen wird, solange die Ansicht offen ist: beim Öffnen, beim Wechsel von
+Zeitraum oder Nutzer, beim Herunterziehen und bei der Rückkehr in die App.
+Beim Verlassen wird der Stand verworfen, damit ein neuer Eintrag beim
+nächsten Öffnen sicher mitzählt.
+
+`Theme/MhVerlauf.swift` und `Theme/MhDiagramm.swift` sind Bausteine des
+Design-Guides (wie `MhTheme.swift`/`MhBausteine.swift`) und enthalten nichts
+Trink-Spezifisches — dort nichts von Hand ändern. App-eigen sind
+`State/VerlaufModell.swift`, `Views/VerlaufView.swift` und der Abruf
+`APIService.verlaufRoh`.
 
 ### Cloudflare-Diagnose
 
@@ -151,6 +202,17 @@ xcodebuild -scheme TrinkTracker -destination 'platform=iOS Simulator,name=iPhone
 ```
 
 Signing: Team `2HNRMGYGMU`, Bundle-ID `org.dwarftsch.trinktracker`, automatisch.
+
+CI (GitHub Actions): `ci.yml` baut bei jedem Pull Request und auf
+`claude/**`-Branches unsigniert und lässt die Unit-Tests im iOS-Simulator
+laufen; ein Lauf, in dem die Tests gar nicht ausgeführt wurden, gilt als
+Fehler. `screenshots.yml` startet den UI-Test `ScreenshotTests` (hell/dunkel,
+normale und große Schrift) und legt die Bilder als Artefakt „bildschirmfotos“
+ab. Die App läuft dabei im Debug-Build im lokalen Modus mit erfundenen
+Einträgen; für die Ansicht „Verlauf“ reicht der Test zusätzlich erfundene
+Antworten herein (Leerzustand, anderes Format, Stand ohne Verbindung, Fehler)
+— siehe `TrinkTracker/Debug/Bildschirmfotodaten.swift`. Einen Release- oder
+Upload-Workflow gibt es nicht.
 
 ## Noch offen
 
