@@ -30,7 +30,7 @@ Datenmodell, gleiche Backups.
 
 ## Version
 
-**1.4.0** (Build 3) — neue Ansicht „Verlauf“ mit Diagrammen. Davor **1.3.1** (Build 2) — Oberfläche auf „Minze & Honig 2.0“ umgestellt, und **1.3.0** (Build 1) — erste native Ausgabe. Gegenüber der Flutter-App 1.2.0
+**1.4.1** (Build 4) — zwei Warnungen beim Bauen behoben (Diagramme), an der Anzeige ändert sich nichts. Davor **1.4.0** (Build 3) — neue Ansicht „Verlauf“ mit Diagrammen, **1.3.1** (Build 2) — Oberfläche auf „Minze & Honig 2.0“ umgestellt, und **1.3.0** (Build 1) — erste native Ausgabe. Gegenüber der Flutter-App 1.2.0
 neu: Standardnutzer je Gerät, Favoriten per Kontextmenü löschen, p12-Import
 für mTLS, Übernahme von Flutter-Daten und -Einstellungen. Major/Minor gilt
 über alle Plattformen (Spec 8), Patch darf divergieren. Die Version steht als
