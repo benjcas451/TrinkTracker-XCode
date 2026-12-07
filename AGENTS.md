@@ -12,7 +12,8 @@ Sprache: UI-Texte, Kommentare, Commit-Messages und Doku sind **Deutsch**.
 ## 1. Was die App ist
 
 Getränke-Tracker für eine Familie: mehrere Nutzer, Tagesziele, Favoriten als
-Schnellwahl, Statistik (7 Tage / 30 Tage), vier Verbindungsmodi. Umsetzung der
+Schnellwahl, Statistik (7 Tage / 30 Tage), Verlauf (Diagramme für 7 Tage bis
+1 Jahr, vom Server gerechnet), vier Verbindungsmodi. Umsetzung der
 internen „App-Spezifikation v1.2“ (Spec-Verweise in Kommentaren wie „Spec 3.1“
 beziehen sich darauf; das Dokument liegt nicht im Repo).
 
@@ -32,6 +33,9 @@ xcodebuild -scheme TrinkTracker -destination 'platform=iOS Simulator,name=iPhone
 * Keine externen Abhängigkeiten, kein SPM, keine Pods. Nur System-Frameworks
   (SwiftUI, Charts, Observation, Security, SQLite3, UniformTypeIdentifiers).
 * Tests sind **Swift Testing** (`import Testing`, `@Test`, `#expect`), kein XCTest.
+  Einzige Ausnahme: `TrinkTrackerTests/MhVerlaufTests.swift` — die Tests des
+  Guide-Bausteins für die Ansicht „Verlauf“ (XCTest, kommt unverändert aus dem
+  Design-Guide; Testdaten in `TrinkTrackerTests/Beispiele/`).
 * Signing: Team `2HNRMGYGMU`, Bundle-ID `org.dwarftsch.trinktracker`, automatisch.
   Für CI/Simulator: `CODE_SIGNING_ALLOWED=NO`.
 * `SWIFT_VERSION = 5.0`. Der Code ist trotzdem concurrency-sauber geschrieben
@@ -41,12 +45,18 @@ xcodebuild -scheme TrinkTracker -destination 'platform=iOS Simulator,name=iPhone
 
 ### Simulator-Hilfen (nur Debug)
 
-* `-initialTab heute|statistik|nutzer|einstellungen` als Startargument öffnet eine
+* `-initialTab heute|statistik|verlauf|nutzer|einstellungen` als Startargument öffnet eine
   Ansicht direkt (`xcrun simctl launch <UDID> org.dwarftsch.trinktracker -initialTab statistik`).
 * `-MhBildschirmfotos 1` stellt auf den lokalen Modus und spielt erfundene
   Testdaten ein (Anna, Ben, Lina; `Debug/Bildschirmfotodaten.swift`). Ersetzt den
   lokalen Bestand im Simulator. Nur Debug-Builds, genutzt vom UI-Test
   `TrinkTrackerUITests/ScreenshotTests`.
+* Ansicht „Verlauf“ in diesem Modus: Zustände, die es lokal sonst nicht gibt,
+  reicht der UI-Test über die Umgebung herein (`XCUIApplication.launchEnvironment`):
+  `MH_VERLAUF_ANTWORT` (erfundene JSON-Antwort nach Vertrag),
+  `MH_VERLAUF_OHNE_VERBINDUNG` (Antwort als gespeicherter Stand),
+  `MH_VERLAUF_FEHLER` (keine Verbindung, nichts gespeichert) — siehe
+  `Bildschirmfotodaten.verlaufZustand`.
 * Startargumente kommen als **Strings** in die UserDefaults. Ints wie
   `selectedUserId`/`defaultUserId` deshalb so setzen:
   `xcrun simctl spawn <UDID> defaults write org.dwarftsch.trinktracker trinktracker_settings.defaultUserId -int 1`
@@ -82,7 +92,8 @@ TrinkTracker/
     LegacyFlutterMigration.swift  einmalige Übernahme der Flutter-Einstellungen (Abschnitt 6)
   Services/
     TrinkEntryService.swift    Protokoll über alle Modi (async throws)
-    APIService.swift           URLSession; Redirects blockiert; URLError → TrinkError-Mapping
+    APIService.swift           URLSession; Redirects blockiert; URLError → TrinkError-Mapping;
+                               `sendeRoh` (Rohantwort) / `send` (JSON-Objekt), `verlaufRoh`
     ClientCertificateStore.swift  p12 oder PEM → SecIdentity (eigener Mini-DER-Parser)
     LocalService.swift         actor; SQLite; Backup-Export/-Import
     SQLite.swift               dünner C-API-Wrapper
@@ -92,23 +103,30 @@ TrinkTracker/
     TrinkError.swift           TrinkErrorKind + neverSent + isPermanent
     TrinkValidation.swift      Grenzen wie der Server (Getränk ≤60, Menge 1–10000, Ziel 0–20000, Name ≤50)
   State/AppStore.swift         @Observable @MainActor; baut den Dienst aus den Settings, lädt alles, `run { }`
+  State/VerlaufModell.swift    @Observable @MainActor; Ansicht „Verlauf“: Server, Zwischenspeicher oder Beispiel
   Theme/MhTheme.swift          Minze & Honig 2.0: Rollen hell/dunkel (`Mh.*`), Radien, Abstände, Figtree, `.mhText(…)`
   Theme/MhBausteine.swift      Bausteine des Designsystems (MhKopf, Buttons, MhSegmente, MhAuswahl, MhHinweis …)
-  Views/                       RootView (Kopf + Segmente Heute|Statistik, NavigationStack) · HomeView · StatsView
-                               · NutzerView · SettingsView · Dialogs · Components (app-eigene Bausteine)
+  Theme/MhVerlauf.swift        Guide-Baustein „Verlauf“ ohne SwiftUI: Vertrag, Leser, Maße, Speicher, Lader
+  Theme/MhDiagramm.swift       Guide-Baustein „Verlauf“ mit Swift Charts: `MhVerlaufAnsicht`, Balken, Kurve, Ring
+  Views/                       RootView (Kopf + Segmente Heute|Statistik|Verlauf, NavigationStack) · HomeView
+                               · StatsView · VerlaufView · NutzerView · SettingsView · Dialogs
+                               · Components (app-eigene Bausteine)
+  Beispiele/trinken-*.json     erfundene Beispielantworten (Verlauf im lokalen Modus), flach im Bundle
   Debug/Bildschirmfotodaten.swift  nur Debug: erfundene Testdaten für die Bildschirmfotos
   Fonts/                       Figtree-Regular/-Medium/-SemiBold.ttf (Lizenz: licenses/Figtree-OFL.txt)
   Assets.xcassets/             AppIcon (light/dark/tinted 1024), AccentColor, LaunchBackground, Mh*-Liniensymbole
 Config/TrinkTracker-Info.plist bewusst außerhalb des Sync-Ordners (UIAppFonts, UIFileSharingEnabled …)
 Design/                        Icon-Quelle: generate_app_icons.swift + SVG-Vorschauen (nicht im Build)
-TrinkTrackerTests/             Swift Testing; FakeService als Server-Attrappe
+TrinkTrackerTests/             Swift Testing; FakeService als Server-Attrappe; MhVerlaufTests (XCTest, Guide)
 TrinkTrackerUITests/           XCUITest `ScreenshotTests` (nur für den Workflow „Bildschirmfotos“)
 .github/workflows/             ci.yml (Build + Unit-Tests + Release-Build), screenshots.yml (Bildschirmfotos)
 ```
 
 **Sync-Gruppen:** `TrinkTracker/`, `TrinkTrackerTests/` und `TrinkTrackerUITests/` sind
 `PBXFileSystemSynchronizedRootGroup`. Neue Dateien einfach in den Ordner legen —
-`project.pbxproj` **nicht** von Hand um Dateireferenzen ergänzen.
+`project.pbxproj` **nicht** von Hand um Dateireferenzen ergänzen. Ressourcen
+(etwa die JSON-Dateien unter `Beispiele/`) landen flach im jeweiligen Bundle;
+dafür hat jedes der drei Targets eine Resources-Phase.
 
 ### Datenfluss
 
@@ -120,6 +138,19 @@ TrinkTrackerUITests/           XCUITest `ScreenshotTests` (nur für den Workflow
 `AppStore.run { service in … }` führt eine Schreibaktion aus, lädt neu und
 liefert `nil` (Erfolg) oder die Fehlermeldung. Views geben das an
 `ToastCenter.result(error, success:)`.
+
+### Ansicht „Verlauf“
+
+`VerlaufView` (Nutzerwahl + `MhVerlaufAnsicht`) → `VerlaufModell` →
+`VerlaufLader.lade` → eigener `APIService` ohne Offline-Wrapper
+(`verlaufRoh(zeitraum:userId:)`, Rohantwort als `Data`). Das Modell liegt wie
+der Store im Environment (`TrinkTrackerApp`). Zwischenspeicher-Schlüssel:
+`trinken/<queueKey>/<zeitraum>/<user_id>` (`VerlaufModell.schluessel`), Ablage
+im Caches-Ordner (`VerlaufSpeicher`). Nur Netzwerkfehler (`TrinkError.kind ==
+.network`) führen zum gespeicherten Stand. Im lokalen Modus erscheint die
+Beispielantwort `Beispiele/trinken-<zeitraum>.json`, als Beispiel
+gekennzeichnet. Geladen wird nur, solange die Ansicht offen ist; beim
+Verlassen wird der Stand verworfen (`verwerfen()`).
 
 ---
 
@@ -150,6 +181,15 @@ liefert `nil` (Erfolg) oder die Fehlermeldung. Views geben das an
 9. **Zahlen in der UI ohne Tausendertrennzeichen** („1500 ml“, nicht „1.500 ml“).
    Bei Interpolation von Ints in `Text` deshalb `Text(verbatim:)` oder String vorformatieren.
 10. **Kein Seeding.** Erststart = lokaler Modus, leer.
+11. **Verlauf: Der Server rechnet, die App zeichnet nur.** Keine Bündelung,
+    keine Durchschnitte, keine Zeitzonenlogik für die Ansicht „Verlauf“ in der
+    App; fehlt im JSON etwas, wird es gemeldet und nicht in der App
+    ausgeglichen. Serverfehler (400, 401, 404 …) nie mit einem alten Stand
+    überdecken. `Theme/MhVerlauf.swift`, `Theme/MhDiagramm.swift` und
+    `TrinkTrackerTests/MhVerlaufTests.swift` kommen aus dem Design-Guide
+    (`tools/einbauen_verlauf_ios.sh`) und werden hier nicht von Hand geändert.
+    (Die Zahlen-Regel 9 gilt für die app-eigenen Ansichten; die Diagramme
+    formatiert der Baustein wie die Webseite.)
 
 ---
 
@@ -164,7 +204,8 @@ Skalenwerte.
 * **Farbe ist Signal, keine Fläche:** keine Pastell-Buttons, -Kacheln oder
   -Karten. Pastell nur als Punkt (`MhPunkt`), 4-pt-Balken (`MhBalken`),
   gewählte Option (`MhAuswahl`) oder Hinweis (`MhHinweis`). Datenfarben
-  `Mh.data1/2/3` immer mit Zahl oder Text daneben.
+  `Mh.data1` … `Mh.data6` immer mit Zahl oder Text daneben; im Verlauf nennt
+  der Server die Rolle (`data-1` … `data-6` → `Mh.datenfarbe`).
 * **Genau eine Hauptaktion je Ansicht** (`.mhHaupt` / `MhHauptButtonStil`):
   Heute „Eintrag anlegen“, Nutzer „Nutzer anlegen“, Einstellungen „Verbindung
   testen“ (Server) bzw. „Exportieren“ (lokal). Alles andere `.mhZweit`
@@ -179,7 +220,8 @@ Skalenwerte.
 * Touch-Ziele mindestens 44 pt (`Mh.touch`).
 * Gerüst wie im Web: Kopf „Trink-Tracker“ mit Symbol-Knöpfen (Nutzer,
   Einstellungen — immer erreichbar, auch ohne Verbindung), Segmentschalter
-  Heute | Statistik; Nutzer und Einstellungen sind Unterseiten
+  Heute | Statistik | Verlauf (bei sehr großer Schrift als `MhReiter`, damit
+  kein Name abgeschnitten wird); Nutzer und Einstellungen sind Unterseiten
   (`Unterseitenrahmen`, Zurück über die Navigationsleiste).
 * App-eigene Bausteine in `Views/Components.swift`: `Abschnittskopf`,
   `FeldLabel`, `Hinweistext`, `AuswahlZeile`, `OfflineBanner`,
@@ -237,13 +279,23 @@ nativen App ersetzt sie und übernimmt ihre Daten. Das darf nicht brechen:
     Löschen je Nutzer im Menü „…“. Funktionen, Datenformate und Texte der
     Meldungen im Kern unverändert.
 
+14. **Ansicht „Verlauf“ (Dez. 2026, Version 1.4.0, Build 3):** dritter
+    Abschnitt neben Heute und Statistik, Diagramme aus dem JSON des Servers
+    (Verlauf-Vertrag Version 1) über den Guide-Baustein. Die Nutzerwahl ist
+    die der App (`store.selectUser`), keine eigene. Die „Statistik“ blieb
+    unverändert und rechnet ihre Tagesreihe weiter selbst. Version und
+    Build-Nummer stehen in allen drei Targets und werden vor jedem Upload
+    angehoben.
+
 ---
 
 ## 8. Offen (siehe auch GOTO.md)
 
 * Remote: `git@github.com:benjcas451/TrinkTracker-XCode.git` (Branch `main`).
 * mTLS (p12 und PEM), Cloudflare-Diagnosen und Offline-Doppel-Anlage gegen einen
-  **Testmandanten** verifizieren.
+  **Testmandanten** verifizieren. Ebenso die Ansicht „Verlauf“ (Zahlen wie auf
+  der Webseite, Stand ohne Verbindung, 401/404) — bisher nur mit erfundenen
+  Antworten geprüft.
 * watchOS-Target mit `WatchConnectivity`, eigener Outbox (nicht `OfflineService`
   wiederverwenden) und Komplikationen (Spec 6).
 * Apple Health (opt-in, nur Wasser), Signing/TestFlight. CI läuft über GitHub

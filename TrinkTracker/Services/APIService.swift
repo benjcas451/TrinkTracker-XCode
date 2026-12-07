@@ -100,6 +100,23 @@ final class APIService: TrinkEntryService, @unchecked Sendable {
     // MARK: Senden
 
     private func send(_ method: String, _ url: URL, body: [String: Any]? = nil) async throws -> [String: Any] {
+        let (data, status) = try await sendeRoh(method, url, body: body)
+        guard let json = Self.object(data) else {
+            // 200 ohne JSON ist typisch für eine vorgeschaltete HTML-Seite.
+            throw TrinkError(
+                .server,
+                "Antwort von \(url.host ?? "Server") war kein JSON. Steht vor der API eine Login- oder Fehlerseite?",
+                statusCode: status
+            )
+        }
+        return json
+    }
+
+    /// Schickt die Anfrage mit dem Schutz des gewählten Modus (API-Key, mTLS,
+    /// Cloudflare Service Token) und liefert den unausgepackten Antworttext.
+    /// Weiterleitungen und Fehlerstatus werden wie bei allen Aufrufen zu
+    /// `TrinkError`.
+    private func sendeRoh(_ method: String, _ url: URL, body: [String: Any]? = nil) async throws -> (data: Data, status: Int) {
         // Zertifikat vor dem Request auflösen: Konfigurationsfehler sollen als
         // solche erscheinen — nicht als abgebrochener TLS-Handshake.
         if let store = certificateStore {
@@ -130,7 +147,8 @@ final class APIService: TrinkEntryService, @unchecked Sendable {
         guard let http = response as? HTTPURLResponse else {
             throw TrinkError(.server, "Antwort von \(url.host ?? "Server") war keine HTTP-Antwort.")
         }
-        return try interpret(http, data, url)
+        try pruefe(http, data)
+        return (data, http.statusCode)
     }
 
     /// Transportfehler einordnen. `neverSent` nur dort, wo die Verbindung
@@ -157,7 +175,9 @@ final class APIService: TrinkEntryService, @unchecked Sendable {
         }
     }
 
-    private func interpret(_ response: HTTPURLResponse, _ data: Data, _ url: URL) throws -> [String: Any] {
+    /// Ordnet Weiterleitungen und Fehlerstatus ein; bei einer brauchbaren
+    /// Antwort passiert nichts.
+    private func pruefe(_ response: HTTPURLResponse, _ data: Data) throws {
         let status = response.statusCode
         let hasCfRay = response.value(forHTTPHeaderField: "cf-ray") != nil
 
@@ -182,10 +202,7 @@ final class APIService: TrinkEntryService, @unchecked Sendable {
             )
         }
 
-        var json: [String: Any]?
-        if !data.isEmpty, let decoded = try? JSONSerialization.jsonObject(with: data) {
-            json = decoded as? [String: Any]
-        }
+        let json = Self.object(data)
 
         if status == 401 || status == 403 {
             throw TrinkError(
@@ -204,16 +221,12 @@ final class APIService: TrinkEntryService, @unchecked Sendable {
         if status >= 400 {
             throw TrinkError(.validation, Self.message(json) ?? "Anfrage abgelehnt (\(status)).", statusCode: status)
         }
+    }
 
-        guard let json else {
-            // 200 ohne JSON ist typisch für eine vorgeschaltete HTML-Seite.
-            throw TrinkError(
-                .server,
-                "Antwort von \(url.host ?? "Server") war kein JSON. Steht vor der API eine Login- oder Fehlerseite?",
-                statusCode: status
-            )
-        }
-        return json
+    /// Der Antworttext als JSON-Objekt; `nil`, wenn er leer oder keines ist.
+    private static func object(_ data: Data) -> [String: Any]? {
+        guard !data.isEmpty, let decoded = try? JSONSerialization.jsonObject(with: data) else { return nil }
+        return decoded as? [String: Any]
     }
 
     private static func message(_ json: [String: Any]?) -> String? {
@@ -250,6 +263,17 @@ final class APIService: TrinkEntryService, @unchecked Sendable {
     func getFavorites(userId: Int) async throws -> [TrinkFavorite] {
         let json = try await send("GET", url("favoriten", ["user_id": String(userId)]))
         return jsonObjects(json, "favoriten").map { TrinkFavorite(json: $0, userId: userId) }
+    }
+
+    // MARK: Verlauf
+
+    /// Rohantwort der Ansicht „Verlauf“ (`?action=verlauf&zeitraum=…&user_id=…`,
+    /// JSON nach Verlauf-Vertrag). Unausgepackt, damit die App sie unverändert
+    /// zwischenspeichern kann — der Server rechnet, die App zeichnet nur.
+    /// Der Server antwortet mit 400 bei unbekanntem Zeitraum oder ungültiger
+    /// `user_id` und mit 404 bei unbekannter Person.
+    func verlaufRoh(zeitraum: String, userId: Int) async throws -> Data {
+        try await sendeRoh("GET", url("verlauf", ["zeitraum": zeitraum, "user_id": String(userId)])).data
     }
 
     // MARK: Schreiben

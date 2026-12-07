@@ -59,6 +59,9 @@ Nur Testdaten verwenden; keine produktiven Werte in Screenshots oder Logs.
       Übertragung"), Netz an, App in den Vordergrund → genau ein Eintrag.
 - [ ] Timeout mit unklarem Ausgang simulieren (z. B. Proxy, der die Antwort
       verschluckt): Fehler wird gemeldet, **kein** Eintrag in der Queue.
+- [ ] Ansicht „Verlauf“: alle vier Zeiträume je Nutzer öffnen und die Zahlen
+      mit der Webseite vergleichen (müssen gleich sein). Flugmodus: „Stand: …
+      · ohne Verbindung“; falscher Key: Fehlermeldung statt altem Stand.
 
 ## 5. Offene Entscheidungen
 

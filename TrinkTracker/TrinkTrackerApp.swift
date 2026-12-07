@@ -4,6 +4,7 @@ import SwiftUI
 struct TrinkTrackerApp: App {
     @State private var settings: AppSettings
     @State private var store: AppStore
+    @State private var verlauf: VerlaufModell
     @State private var toasts = ToastCenter()
 
     init() {
@@ -15,6 +16,7 @@ struct TrinkTrackerApp: App {
         let settings = AppSettings()
         _settings = State(initialValue: settings)
         _store = State(initialValue: AppStore(settings: settings))
+        _verlauf = State(initialValue: VerlaufModell(settings: settings))
     }
 
     var body: some Scene {
@@ -22,6 +24,7 @@ struct TrinkTrackerApp: App {
             RootView()
                 .environment(settings)
                 .environment(store)
+                .environment(verlauf)
                 .environment(toasts)
         }
     }
