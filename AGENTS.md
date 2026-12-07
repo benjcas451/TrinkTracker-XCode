@@ -124,7 +124,9 @@ TrinkTrackerUITests/           XCUITest `ScreenshotTests` (nur für den Workflow
 
 **Sync-Gruppen:** `TrinkTracker/`, `TrinkTrackerTests/` und `TrinkTrackerUITests/` sind
 `PBXFileSystemSynchronizedRootGroup`. Neue Dateien einfach in den Ordner legen —
-`project.pbxproj` **nicht** von Hand um Dateireferenzen ergänzen.
+`project.pbxproj` **nicht** von Hand um Dateireferenzen ergänzen. Ressourcen
+(etwa die JSON-Dateien unter `Beispiele/`) landen flach im jeweiligen Bundle;
+dafür hat jedes der drei Targets eine Resources-Phase.
 
 ### Datenfluss
 
