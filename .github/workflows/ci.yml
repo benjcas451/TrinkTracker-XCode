@@ -1,6 +1,7 @@
 name: CI
 
-# Bauen und die vorhandenen Unit-Tests (Swift Testing, TrinkTrackerTests) im
+# Bauen und die Unit-Tests (TrinkTrackerTests: Swift Testing, dazu die
+# XCTest-Tests des Guide-Bausteins für die Ansicht „Verlauf“) im
 # iOS-Simulator ausführen – ohne Signatur. Dazu ein Release-Build, damit auch
 # der Code außerhalb von `#if DEBUG` übersetzt wird. Kein Upload, kein Release.
 on:
@@ -44,7 +45,10 @@ jobs:
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
 
       # Nur TrinkTrackerTests: die UI-Tests (ScreenshotTests) laufen im
-      # Workflow „Bildschirmfotos“.
+      # Workflow „Bildschirmfotos“. Ein Lauf, in dem die Tests des
+      # Verlauf-Bausteins (XCTest) oder die app-eigenen Tests (Swift Testing)
+      # gar nicht ausgeführt wurden, gilt als Fehler – sonst fiele nicht auf,
+      # wenn sie aus dem Target fallen.
       - name: Bauen und Unit-Tests ausführen
         run: |
           set -o pipefail
@@ -61,6 +65,9 @@ jobs:
             | grep -E "error:|✘|Test run with|Suite .* (passed|failed)|Executed [0-9]+ tests|\*\* (BUILD|TEST) " \
             || true
           grep -q "\*\* TEST SUCCEEDED \*\*" xcodebuild.log
+          grep -Eq "Test Suite 'MhVerlaufTests' passed" xcodebuild.log
+          grep -Eq "Executed [1-9][0-9]* tests?, with 0 failures" xcodebuild.log
+          grep -Eq "Test run with [1-9][0-9]* tests? .*passed" xcodebuild.log
 
       - name: Release-Build (generisches iOS, unsigniert)
         run: |
