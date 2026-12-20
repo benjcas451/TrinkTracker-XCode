@@ -20,7 +20,8 @@ Datenmodell, gleiche Backups.
 | Standardnutzer je Gerät (★), Favoriten per Kontextmenü löschen | ✅ — nur in der nativen App |
 | Statistik: 7-Tage-Balken, 30-Tage-Linie, Ziel-Linie (Swift Charts) | ✅ |
 | Verlauf: Diagramme für 7 Tage, 30 Tage, 6 Monate, 1 Jahr je Nutzer — der Server rechnet, die App zeichnet | ✅ |
-| Einstellungen: Nutzer, Tagesziele, Favoriten, Backup/Export, Zertifikate | ✅ |
+| Nutzer (eigene Unterseite): Nutzer, Tagesziele, Standardnutzer, Favoriten | ✅ |
+| Einstellungen: Verbindung, Zertifikate, Backup/Export, Erklärung „Aufbau API“ und „Aufbau Datenbank“ | ✅ |
 | Design „Minze & Honig 2.0“ inkl. Dark Mode, Figtree gebundelt, Dynamic Type | ✅ |
 | Übernahme von Einstellungen und lokaler DB aus der Flutter-Version | ✅ |
 | mTLS: `client.p12` **oder** `client.crt` + `client.key` (PEM) | ✅ — auf echtem Mandanten ungetestet |
@@ -30,7 +31,7 @@ Datenmodell, gleiche Backups.
 
 ## Version
 
-**1.4.1** (Build 4) — zwei Warnungen beim Bauen behoben (Diagramme), an der Anzeige ändert sich nichts. Davor **1.4.0** (Build 3) — neue Ansicht „Verlauf“ mit Diagrammen, **1.3.1** (Build 2) — Oberfläche auf „Minze & Honig 2.0“ umgestellt, und **1.3.0** (Build 1) — erste native Ausgabe. Gegenüber der Flutter-App 1.2.0
+**1.4.2** (Build 5) — Einstellungen erklären jetzt unter „Aufbau API“ und „Aufbau Datenbank“, wie man einen eigenen Server einrichtet. Davor **1.4.1** (Build 4) — zwei Warnungen beim Bauen behoben (Diagramme), an der Anzeige ändert sich nichts, **1.4.0** (Build 3) — neue Ansicht „Verlauf“ mit Diagrammen, **1.3.1** (Build 2) — Oberfläche auf „Minze & Honig 2.0“ umgestellt, und **1.3.0** (Build 1) — erste native Ausgabe. Gegenüber der Flutter-App 1.2.0
 neu: Standardnutzer je Gerät, Favoriten per Kontextmenü löschen, p12-Import
 für mTLS, Übernahme von Flutter-Daten und -Einstellungen. Major/Minor gilt
 über alle Plattformen (Spec 8), Patch darf divergieren. Die Version steht als
@@ -82,8 +83,10 @@ TrinkTracker/
   Assets.xcassets/             App-Icon (light/dark/tinted), Akzent, Launch, Liniensymbole
 Config/TrinkTracker-Info.plist
 Design/                        App-Icon-Generator + SVG-Vorschauen (nicht Teil des Builds)
+docs/verlauf-vertrag.md        Datenformat der Ansicht „Verlauf“
 TrinkTrackerTests/             Swift Testing: Berlin-Zeit, Modelle, Validierung,
-                               Einstellungen, Offline-Queue, SQLite, PEM/DER, Verlauf;
+                               Einstellungen, Offline-Queue, SQLite, PEM/DER, Verlauf,
+                               Erklärtexte;
                                dazu MhVerlaufTests (XCTest, Tests des Guide-Bausteins)
 TrinkTrackerUITests/           ScreenshotTests (Bildschirmfotos im Workflow)
 .github/workflows/             ci.yml, screenshots.yml
@@ -124,8 +127,8 @@ gewählte Nutzer gilt auch hier. Die vorhandene „Statistik“ ist unverändert
 `GET <Basis-URL>?action=verlauf&zeitraum=7t|30t|6m|1j&user_id=N` (Schutz wie
 bei allen anderen Aufrufen) und zeichnet, was im JSON steht — in der
 Reihenfolge des Servers, mit dessen Titeln, Namen, Einheiten und Farbrollen
-(`data-1` … `data-6`). Format: „Verlauf-Vertrag“, Version 1 (im Design-Guide,
-`docs/verlauf-vertrag.md`). In der App gibt es dafür keine Bündelung, keine
+(`data-1` … `data-6`). Format: „Verlauf-Vertrag“, Version 1
+([`docs/verlauf-vertrag.md`](docs/verlauf-vertrag.md)). In der App gibt es dafür keine Bündelung, keine
 Durchschnitte und keine Zeitzonenlogik; nur die Prozentanteile im Ring, die
 Summe im Hinweis und die Achsenskala entstehen in der Oberfläche. Kommt
 später ein Diagramm dazu, ändert sich nur der Server. Eine unbekannte
@@ -191,6 +194,74 @@ damit die Tests identisch bleiben.
 * **Einstellungen:** Beim ersten Start werden `flutter.trinktracker_settings.*`
   aus den UserDefaults sowie die Keys aus dem Schlüsselbund übernommen; eine
   noch nicht gesendete Flutter-Warteschlange wird ebenfalls aufgenommen.
+
+## REST-API & Datenmodell
+
+Die Basis-URL ist die vollständige Adresse der API-Datei (z. B. `https://example.org/trink-tracker/api.php`),
+die App hängt `?action=…` an. Alle Antworten sind JSON-Objekte, Fehler kommen als `{"error": "…"}` mit
+`400`, `401`, `404` oder `409`. Zeitpunkte liefert der Server in UTC ohne Zonensuffix, Tagesgrenzen gelten in
+Europe/Berlin.
+
+| Aufruf | Zweck |
+|---|---|
+| `GET ?action=users` | Nutzerliste `{users: [{id, name, tagesziel_ml}]}`; auch „Verbindung testen“ |
+| `GET ?action=heute&user_id=N` | Tagesmenge `{ml, anzahl, tagesziel_ml, ziel_fortschritt_pct, ziel_erreicht}` |
+| `GET ?action=entries&user_id=N&limit=1…500` | Einträge, neueste zuerst `{entries: [{id, getraenk, menge_ml, create_time}]}` |
+| `GET ?action=favoriten&user_id=N` | Favoriten `{favoriten: [{id, getraenk, menge_ml}]}` |
+| `GET ?action=stats&user_id=N` | Summen `{periods: {today, week, month}}` je `{ml, anzahl}` (heute, letzte 7, letzte 30 Tage) |
+| `GET ?action=verlauf&zeitraum=7t\|30t\|6m\|1j&user_id=N` | Fertig gerechnete Antwort für die Ansicht „Verlauf“ (Verlauf-Vertrag Version 1) |
+| `POST ?action=eintrag` | Eintrag anlegen `{user_id, getraenk, menge_ml, create_time}` → `201 {ok, id}` |
+| `POST ?action=favorit` | Favorit anlegen `{user_id, getraenk, menge_ml}` → `201 {ok, id}`, `409` bei Duplikat |
+| `POST ?action=ziel` | Tagesziel setzen `{user_id, tagesziel_ml}` (0 = aus) |
+| `POST ?action=undo` | Eintrag löschen `{id}` |
+| `POST ?action=undo_last` | letzten Eintrag eines Nutzers löschen `{user_id}`, `404` ohne Eintrag |
+
+Nur mit dem Schalter „Erweiterte Server-Actions“ ruft die App zusätzlich `nutzer_anlegen {name}` (Antwort mit
+`id`), `nutzer_umbenennen {user_id, name}`, `nutzer_loeschen {user_id}` und `favorit_loeschen {id}` auf. Der
+Server der Entwickler bietet diese vier nicht an; dort verwaltet die Webseite die Nutzer. Von der App nicht genutzt werden
+`GET ?action=last&user_id=N` und `DELETE ?id=N`.
+
+Lokale Tabellen (SQLite, `Documents/trinktracker.db`): `users(id, name, tagesziel_ml)`,
+`entries(id, user_id, getraenk, menge_ml, create_time)`, `favoriten(id, user_id, getraenk, menge_ml)`.
+
+### Eigenen Server einrichten
+
+Die Server-Seite gehört nicht zu diesem Repo. Wer einen eigenen Server betreiben will, braucht HTTPS, PHP und
+MariaDB/MySQL, die drei Tabellen unten und eine `api.php`, die die Aufrufe oben beantwortet und den Header
+`X-API-Key` prüft (sonst `401`). Damit sich in der App Nutzer anlegen lassen, sollte sie auch die vier
+Zusatz-Aufrufe beantworten. Dieselbe Anleitung mit allen Feldern und Beispielen steht in der App unter
+Einstellungen → „Aufbau API“ und „Aufbau Datenbank“.
+
+```sql
+CREATE TABLE trink_users (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(50) NOT NULL UNIQUE,
+  tagesziel_ml INT UNSIGNED NOT NULL DEFAULT 0,           -- 0 = kein Ziel
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE trink_entries (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  getraenk VARCHAR(60) NOT NULL,
+  menge_ml INT UNSIGNED NOT NULL,                         -- 1 bis 10000
+  create_time DATETIME NOT NULL,                          -- UTC
+  KEY idx_trink_entries_user_time (user_id, create_time),
+  KEY idx_trink_entries_time (create_time),
+  FOREIGN KEY (user_id) REFERENCES trink_users (id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE trink_favorites (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  getraenk VARCHAR(60) NOT NULL,
+  menge_ml INT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  sort_key INT UNSIGNED NOT NULL DEFAULT 0,
+  UNIQUE KEY uq_trink_favorites (user_id, getraenk, menge_ml),
+  FOREIGN KEY (user_id) REFERENCES trink_users (id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+```
 
 ## Entwickeln
 

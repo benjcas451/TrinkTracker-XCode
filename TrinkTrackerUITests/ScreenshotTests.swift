@@ -37,6 +37,9 @@ final class ScreenshotTests: XCTestCase {
         foto(app, "06-einstellungen")
         app.swipeUp()
         foto(app, "07-einstellungen-weiter")
+        tippe(app.buttons["Aufbau API"].firstMatch)
+        foto(app, "07a-aufbau-api")
+        tippe(app.buttons["Schließen"].firstMatch)
 
         zurueck(app)
         tippe(app.buttons["Nutzer verwalten"].firstMatch)

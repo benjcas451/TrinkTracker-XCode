@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Unterseite „Einstellungen“ (Spec 5): Verbindung, Backup im lokalen Modus,
-/// Info. Jede Familie trägt Host und Key selbst ein — nichts ist
+/// Erklärung, Info. Jede Familie trägt Host und Key selbst ein — nichts ist
 /// vorausgefüllt. Erreichbar über das Symbol im Kopf, auch ohne Verbindung.
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
@@ -13,6 +13,7 @@ struct SettingsView: View {
             if settings.mode == .demo {
                 BackupSection().padding(.top, Mh.abstand8)
             }
+            ErklaerungSection().padding(.top, Mh.abstand8)
             InfoSection().padding(.top, Mh.abstand8)
         }
     }
@@ -448,6 +449,70 @@ private struct BackupSection: View {
     }
 }
 
+// MARK: - Erklärung
+
+/// Zwei Erklärtexte für alle, die einen eigenen Server einrichten wollen
+/// (wie in den anderen Familien-Apps): „Aufbau API“ und „Aufbau Datenbank“.
+private struct ErklaerungSection: View {
+    @State private var info: InfoInhalt?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Abschnittskopf("Erklärung")
+            Button {
+                info = InfoInhalt(titel: "Aufbau API", text: SettingsView.apiInfoText)
+            } label: {
+                MhListenZeile("Aufbau API", pfeil: true)
+            }
+            .buttonStyle(.plain)
+            MhTrennlinie()
+            Button {
+                info = InfoInhalt(titel: "Aufbau Datenbank", text: SettingsView.dbInfoText)
+            } label: {
+                MhListenZeile("Aufbau Datenbank", pfeil: true)
+            }
+            .buttonStyle(.plain)
+        }
+        .sheet(item: $info) { inhalt in
+            InfoSheet(inhalt: inhalt)
+        }
+    }
+}
+
+private struct InfoInhalt: Identifiable {
+    let titel: String
+    let text: String
+    var id: String { titel }
+}
+
+/// Scrollbarer Textdialog; der Text lässt sich markieren und kopieren.
+private struct InfoSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let inhalt: InfoInhalt
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                MhKopf(inhalt.titel, hauptaktion: {
+                    Button("Schließen") { dismiss() }
+                        .buttonStyle(.mhText)
+                })
+                Text(inhalt.text)
+                    .mhText(.body)
+                    .foregroundStyle(Mh.text)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, Mh.rand)
+            .padding(.top, Mh.abstand5)
+            .padding(.bottom, Mh.abstand12)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Mh.bg.ignoresSafeArea())
+    }
+}
+
 // MARK: - Info
 
 private struct InfoSection: View {
@@ -502,4 +567,261 @@ extension Bundle {
         let build = infoDictionary?["CFBundleVersion"] as? String ?? "–"
         return "\(short) (\(build))"
     }
+}
+
+// MARK: - Erklärtexte
+
+extension SettingsView {
+    static let apiInfoText = """
+        Kurz gesagt
+
+        In der Verbindung "Lokal (SQLite)" bleibt alles auf diesem Gerät. Dann ist diese Seite nicht nötig.
+
+        In der Verbindung "API" speichert die App Nutzer, Einträge und Favoriten auf einem eigenen Server, damit mehrere Geräte dieselben Daten sehen. Dafür braucht der Server eine kleine Schnittstelle (API), die die Aufrufe unten beantwortet. Diese Schnittstelle gehört nicht zur App, man richtet sie selbst ein.
+
+        Eigenen Server einrichten
+
+        1. Man braucht Webspace oder einen Server mit HTTPS, PHP und einer MariaDB- oder MySQL-Datenbank (so läuft auch der Server der Entwickler). Ein übliches Hosting-Paket genügt. Die App nimmt nur Adressen an, die mit https:// beginnen.
+        2. In der Datenbank die drei Tabellen anlegen. Die Befehle dafür stehen unter "Aufbau Datenbank".
+        3. Eine Datei api.php ablegen, zum Beispiel unter https://example.org/trink-tracker/api.php, die die Aufrufe unten beantwortet. Diese Seite enthält alles, was ein Entwickler oder eine KI braucht, um die Datei zu schreiben.
+        4. Einen langen, zufälligen API-Key festlegen. Der Server antwortet nur, wenn die Anfrage ihn im Header "X-API-Key" mitbringt, sonst mit dem Status 401.
+        5. Mindestens einen Nutzer anlegen. Am einfachsten beantwortet die api.php auch die vier Zusatz-Aufrufe unten, dann geht das in der App. Sonst trägt man die Nutzer direkt in die Datenbank ein, der Befehl steht unter "Aufbau Datenbank".
+        6. In der App unter Einstellungen die Verbindung "API" und die Authentifizierung "API-Key" wählen. Als Basis-URL die vollständige Adresse der Datei eintragen (https://example.org/trink-tracker/api.php) und den Key hinterlegen, beides mit dem Haken speichern. "?action=..." hängt die App selbst an.
+        7. Beantwortet die api.php die Zusatz-Aufrufe, den Schalter "Erweiterte Server-Actions" einschalten.
+        8. "Verbindung testen" antippen. Passt alles, steht dort "Verbindung in Ordnung" und die Zahl der gefundenen Nutzer.
+
+        Grundregeln
+
+        • Alle Antworten sind JSON in UTF-8. Die App erwartet bei jedem Aufruf ein JSON-Objekt, auch beim Schreiben, zum Beispiel {"ok": true}.
+        • Fehler kommen als {"error": "Text"} mit passendem HTTP-Status: 400 bei falscher Eingabe, 401 bei fehlendem oder falschem Key, 404 bei unbekanntem Aufruf. Den Text zeigt die App als Meldung an.
+        • Lesen geht mit GET, Schreiben mit POST und einem JSON-Body. Fehlt der Body, kommt 400.
+        • "user_id" ist die Nummer eines Nutzers aus action=users. Fehlt sie oder gibt es den Nutzer nicht, kommt 400 mit {"error": "Ungueltige user_id"}.
+        • Grenzen: Getränk 1 bis 60 Zeichen, Menge 1 bis 10000 ml, Tagesziel 0 bis 20000 ml (0 bedeutet kein Ziel).
+        • Zeitpunkte speichert der Server in UTC und liefert sie ohne Zeitzone, zum Beispiel "2026-06-10 12:30:00". Die App liest sie als UTC.
+        • Was "heute" ist, rechnet der Server in deutscher Zeit (Europe/Berlin).
+        • Die Adresse muss direkt antworten. Einer Weiterleitung folgt die App nicht.
+
+        Diese Aufrufe braucht die App
+
+        • GET <Basis-URL>?action=users
+          Alle Nutzer, nach Name sortiert. Auch "Verbindung testen" nutzt diesen Aufruf.
+          Antwort: {"users": [{"id": 1, "name": "Anna", "tagesziel_ml": 2000}]}
+
+        • GET <Basis-URL>?action=heute&user_id=1
+          Tagesmenge eines Nutzers für die Ansicht "Heute". Die App ruft das für jeden Nutzer einmal auf.
+          Antwort: {"user_id": 1, "ml": 1250, "anzahl": 5, "tagesziel_ml": 2000, "ziel_fortschritt_pct": 63, "ziel_erreicht": false}
+          "ziel_fortschritt_pct" ist der Anteil am Tagesziel in ganzen Prozent, höchstens 100. Ohne Tagesziel steht dort null.
+
+        • GET <Basis-URL>?action=entries&user_id=1&limit=50
+          Einträge eines Nutzers, die neuesten zuerst. "limit" darf 1 bis 500 sein, ohne Angabe gilt 50, bei einem anderen Wert kommt 400. Die App fragt mit 50 für die Liste unter "Heute" und mit 500 für die "Statistik".
+          Antwort: {"entries": [{"id": 42, "getraenk": "Wasser", "menge_ml": 250, "create_time": "2026-06-10 12:30:00"}]}
+
+        • GET <Basis-URL>?action=favoriten&user_id=1
+          Favoriten eines Nutzers für die Schnellwahl.
+          Antwort: {"favoriten": [{"id": 3, "getraenk": "Apfelschorle", "menge_ml": 330}]}
+
+        • GET <Basis-URL>?action=stats&user_id=1
+          Summen für die Ansicht "Statistik".
+          Antwort: {"user_id": 1, "periods": {"today": {"ml": 1250, "anzahl": 5}, "week": {"ml": 9800, "anzahl": 41}, "month": {"ml": 40300, "anzahl": 170}}}
+          "today" ist heute, "week" sind die letzten 7 Tage, "month" die letzten 30 Tage, jeweils mit heute.
+
+        • POST <Basis-URL>?action=eintrag
+          Legt einen Eintrag an.
+          Body: {"user_id": 1, "getraenk": "Wasser", "menge_ml": 250, "create_time": "2026-06-10T14:30"}
+          "create_time" ist der Zeitpunkt in deutscher Zeit im Format JJJJ-MM-TTThh:mm. Die App schickt ihn immer mit. Fehlt er, nimmt der Server die aktuelle Zeit. Liegt er in der Zukunft, kommt 400.
+          Antwort: Status 201 und {"ok": true, "id": 42}
+
+        • POST <Basis-URL>?action=favorit
+          Legt einen Favoriten an.
+          Body: {"user_id": 1, "getraenk": "Apfelschorle", "menge_ml": 330}
+          Antwort: Status 201 und {"ok": true, "id": 3}. Gibt es den Favoriten schon (gleicher Nutzer, gleiches Getränk, gleiche Menge), kommt 409 mit {"error": "Favorit existiert bereits"}.
+
+        • POST <Basis-URL>?action=ziel
+          Setzt das Tagesziel eines Nutzers. 0 schaltet es aus.
+          Body: {"user_id": 1, "tagesziel_ml": 2000}
+          Antwort: {"ok": true, "user_id": 1, "tagesziel_ml": 2000}
+
+        • POST <Basis-URL>?action=undo
+          Löscht einen Eintrag nach ID (Papierkorb in der Liste).
+          Body: {"id": 42}
+          Antwort: {"ok": true, "removed": 42}. Gab es den Eintrag nicht, steht dort "ok": false.
+
+        • POST <Basis-URL>?action=undo_last
+          Löscht den letzten Eintrag eines Nutzers ("Rückgängig").
+          Body: {"user_id": 1}
+          Antwort: {"ok": true, "removed": 42}. Gibt es keinen Eintrag, kommt 404.
+
+        • GET <Basis-URL>?action=verlauf&zeitraum=7t&user_id=1
+          Liefert die fertig gerechneten Diagramme für die Ansicht "Verlauf". Zeiträume: 7t, 30t, 6m, 1j. Bei einem anderen Wert kommt 400, bei einem unbekannten Nutzer 404.
+          Der Aufbau der Antwort steht weiter unten. Fehlt dieser Aufruf auf dem Server, zeigt nur die Ansicht "Verlauf" eine Fehlermeldung, alles andere funktioniert.
+
+        Zusatz-Aufrufe für Nutzer und Favoriten
+
+        Die App nutzt sie nur, wenn in den Einstellungen "Erweiterte Server-Actions" eingeschaltet ist. Dann kann man in der App Nutzer anlegen, umbenennen und löschen und Favoriten löschen. Ist der Schalter aus, blendet die App diese Knöpfe aus.
+
+        Der Server der Entwickler beantwortet diese vier Aufrufe nicht. Dort legt man Nutzer auf der Webseite des Trink-Trackers an, der Schalter bleibt aus. Schaltet man ihn trotzdem ein, meldet die App bei diesen Aktionen "Unbekannte Aktion".
+
+        • POST <Basis-URL>?action=nutzer_anlegen
+          Body: {"name": "Anna"}
+          Antwort: {"ok": true, "id": 2}. Die App braucht die "id" des neuen Nutzers.
+          Ein Name hat 1 bis 50 Zeichen und kommt nur einmal vor.
+
+        • POST <Basis-URL>?action=nutzer_umbenennen
+          Body: {"user_id": 2, "name": "Anna B."}
+
+        • POST <Basis-URL>?action=nutzer_loeschen
+          Body: {"user_id": 2}
+          Löscht auch alle Einträge und Favoriten dieses Nutzers.
+
+        • POST <Basis-URL>?action=favorit_loeschen
+          Body: {"id": 3}
+
+        Bei den letzten drei genügt als Antwort {"ok": true}.
+
+        Weitere Aufrufe des Servers
+
+        Die App nutzt sie nicht. Sie sind praktisch für andere Programme, etwa eine Haussteuerung.
+
+        • GET <Basis-URL>?action=last&user_id=1
+          Letzter Eintrag eines Nutzers: {"entry": {"id": 42, "getraenk": "Wasser", "menge_ml": 250, "create_time": "2026-06-10 12:30:00"}}
+          Ohne Einträge: {"entry": null}
+
+        • DELETE <Basis-URL>?id=42
+          Löscht einen Eintrag nach ID, wie action=undo. Antwort: {"ok": true, "removed": 42}
+
+        Antwort von action=verlauf
+
+        Der Server rechnet alles aus, die App zeichnet nur. Beispiel, gekürzt:
+
+        {"version": 1, "app": "trinken", "zeitraum": "7t", "zeitzone": "Europe/Berlin",
+         "von": "2026-06-04", "bis": "2026-06-10", "buendel": "tag",
+         "achse": [{"von": "2026-06-04", "bis": "2026-06-04", "label": "Do", "lang": "Donnerstag, 04.06.2026", "teilweise": false}],
+         "zusammenfassung": [{"name": "Ø pro Tag", "wert": 1850, "einheit": "ml"}],
+         "diagramme": [{"id": "menge", "art": "balken", "titel": "Trinkmenge pro Tag", "einheit": "ml", "gestapelt": false,
+           "reihen": [{"id": "menge", "name": "Anna", "farbe": "data-1", "werte": [1800, 2100, null],
+             "hervorheben": [false, true, false], "hervorheben_name": "Ziel erreicht"}],
+           "linie": {"wert": 2000, "name": "Tagesziel"}}]}
+
+        • "achse" hat einen Eintrag je Balken, von alt nach neu. Bei 7t und 30t ist das ein Tag, bei 6m eine Kalenderwoche (26 Wochen), bei 1j ein Monat (12 Monate). "label" ist die kurze Beschriftung, "lang" die ausgeschriebene. "teilweise" ist wahr beim Abschnitt, der noch läuft: heute, die laufende Woche oder der laufende Monat.
+        • Bei Woche und Monat stehen die Werte als Durchschnitt pro Tag.
+        • "zusammenfassung" sind die Kennzahlen über den Diagrammen.
+        • Jedes Diagramm hat "id", "art", "titel" und "einheit".
+          art "balken": "gestapelt" (wahr oder falsch) und "reihen". Jede Reihe hat "id", "name", "farbe" und "werte" mit genau so vielen Zahlen wie "achse". null bedeutet Lücke, 0 bedeutet nichts an diesem Tag.
+          art "kurve": wie Balken, als Linie gezeichnet.
+          art "kreis": "segmente" mit "id", "name", "farbe" und "wert".
+        • "farbe" ist ein Name von "data-1" bis "data-6", kein Farbwert.
+        • Zusätzlich beim Trink-Tracker: "linie" mit "wert" und "name" zeichnet eine waagerechte Hilfslinie, hier das Tagesziel. Ohne Tagesziel steht dort null. Eine Reihe kann "hervorheben" tragen, eine gleich lange Liste aus wahr und falsch (hier: Tagesziel an diesem Tag erreicht), dazu "hervorheben_name" als Bezeichnung dafür.
+        • In "zusammenfassung" darf "wert" auch ein Text sein, zum Beispiel "4 von 7".
+
+        Der Server der Entwickler liefert für den Trink-Tracker: Balken "Trinkmenge pro Tag" des gewählten Nutzers (mit der Linie "Tagesziel" und hervorgehobenen Tagen, wenn ein Tagesziel gesetzt ist), Kurve "Vergleich" mit einer Linie je Nutzer (höchstens 6) und Kreis "Getränke" mit den fünf meistgetrunkenen Getränken und "Weitere". Die Kennzahlen sind "Heute", "Ø pro Tag" und, bei gesetztem Tagesziel in den Zeiträumen 7t und 30t, "Ziel erreicht". Die App zeichnet jedes Diagramm dieser drei Arten, das der Server schickt.
+
+        Anmeldung
+
+        • Die App sendet den Header "X-API-Key: <Key>" bei jeder Authentifizierung mit, sobald ein Key eingetragen ist. Ist das Feld leer, sendet sie den Header nicht.
+        • "API-Key": Der Key ist der einzige Schutz.
+        • "mTLS (optional + API-Key)": zusätzlich ein Client-Zertifikat, entweder client.p12 oder client.crt und client.key. Das Zertifikat prüft der Webserver, nicht die api.php. Der Server der Entwickler verlangt bei gültigem Zertifikat keinen Key mehr.
+        • "Cloudflare Access": zusätzlich die Header "CF-Access-Client-Id: <ID>" und "CF-Access-Client-Secret: <Secret>". Cloudflare prüft sie, bevor die Anfrage den Server erreicht. Der Server der Entwickler verlangt den Key weiterhin.
+        """
+
+    static let dbInfoText = """
+        Es gibt zwei Datenbanken, je nach Verbindung: eine auf diesem Gerät und eine auf dem eigenen Server.
+
+        Auf diesem Gerät (Verbindung "Lokal (SQLite)")
+
+        Die App speichert alles in der Datei trinktracker.db im Dokumente-Ordner der App. Es findet keine Synchronisation statt. Die App legt die Tabellen selbst an, man muss nichts einrichten.
+
+        Tabelle "users":
+
+        • id
+          INTEGER, Primärschlüssel (Auto-Increment)
+
+        • name
+          TEXT, jeder Name nur einmal
+
+        • tagesziel_ml
+          INTEGER, Tagesziel in ml, 0 bedeutet kein Ziel
+
+        Tabelle "entries":
+
+        • id
+          INTEGER, Primärschlüssel (Auto-Increment)
+
+        • user_id
+          INTEGER, verweist auf users.id
+
+        • getraenk
+          TEXT, Name des Getränks
+
+        • menge_ml
+          INTEGER, Menge in ml
+
+        • create_time
+          TEXT, Zeitpunkt in UTC, zum Beispiel 2026-06-10T12:30:00.000Z, Anzeige in deutscher Zeit
+
+        Tabelle "favoriten":
+
+        • id
+          INTEGER, Primärschlüssel (Auto-Increment)
+
+        • user_id
+          INTEGER, verweist auf users.id
+
+        • getraenk
+          TEXT, Name des Getränks
+
+        • menge_ml
+          INTEGER, Menge in ml
+
+        Jede Kombination aus Nutzer, Getränk und Menge gibt es bei den Favoriten nur einmal. Wird ein Nutzer gelöscht, verschwinden auch seine Einträge und Favoriten.
+
+        "Heute" und "Statistik" rechnet die App aus diesen Einträgen. Die Ansicht "Verlauf" zeigt in dieser Verbindung nur mitgelieferte Beispieldaten, denn diese Diagramme rechnet sonst der Server.
+
+        Sicherung & Gerätewechsel
+
+        Unter Einstellungen, "Backup und Export", schreibt "Exportieren" alle lokalen Daten in eine JSON-Datei (trinktracker-backup-<Datum>.json). "Importieren" liest eine solche Datei ein und ersetzt dabei den gesamten lokalen Bestand. So ziehen die Daten auf ein anderes Gerät um. Diesen Abschnitt gibt es nur in der Verbindung "Lokal (SQLite)".
+
+        Auf dem eigenen Server (Verbindung "API")
+
+        Der Server braucht drei Tabellen. Für MariaDB oder MySQL legen diese Befehle sie an:
+
+        CREATE TABLE trink_users (
+          id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          name VARCHAR(50) NOT NULL UNIQUE,
+          tagesziel_ml INT UNSIGNED NOT NULL DEFAULT 0,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+        CREATE TABLE trink_entries (
+          id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          user_id INT UNSIGNED NOT NULL,
+          getraenk VARCHAR(60) NOT NULL,
+          menge_ml INT UNSIGNED NOT NULL,
+          create_time DATETIME NOT NULL,
+          KEY idx_trink_entries_user_time (user_id, create_time),
+          KEY idx_trink_entries_time (create_time),
+          FOREIGN KEY (user_id) REFERENCES trink_users (id) ON DELETE CASCADE ON UPDATE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+        CREATE TABLE trink_favorites (
+          id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          user_id INT UNSIGNED NOT NULL,
+          getraenk VARCHAR(60) NOT NULL,
+          menge_ml INT UNSIGNED NOT NULL,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          sort_key INT UNSIGNED NOT NULL DEFAULT 0,
+          UNIQUE KEY uq_trink_favorites (user_id, getraenk, menge_ml),
+          FOREIGN KEY (user_id) REFERENCES trink_users (id) ON DELETE CASCADE ON UPDATE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+        • trink_users: ein Nutzer je Zeile. name hat 1 bis 50 Zeichen und kommt nur einmal vor. tagesziel_ml ist das Tagesziel in ml, 0 bedeutet kein Ziel, höchstens 20000.
+        • trink_entries: ein Getränk je Zeile. getraenk hat 1 bis 60 Zeichen, menge_ml liegt zwischen 1 und 10000, create_time ist der Zeitpunkt in UTC.
+        • trink_favorites: die Schnellwahl je Nutzer. Jede Kombination aus Nutzer, Getränk und Menge gibt es nur einmal. Die Favoriten kommen nach sort_key sortiert, bei gleichem Wert nach id.
+        • Wird ein Nutzer gelöscht, löscht die Datenbank seine Einträge und Favoriten mit.
+
+        Den ersten Nutzer kann man direkt in der Datenbank anlegen, wenn der Server die Zusatz-Aufrufe nicht beantwortet:
+
+        INSERT INTO trink_users (name) VALUES ('Anna');
+
+        Welche Aufrufe der Server beantworten muss, steht unter "Aufbau API".
+        """
 }
