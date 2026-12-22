@@ -117,6 +117,7 @@ TrinkTracker/
   Assets.xcassets/             AppIcon (light/dark/tinted 1024), AccentColor, LaunchBackground, Mh*-Liniensymbole
 Config/TrinkTracker-Info.plist bewusst außerhalb des Sync-Ordners (UIAppFonts, UIFileSharingEnabled …)
 Design/                        Icon-Quelle: generate_app_icons.swift + SVG-Vorschauen (nicht im Build)
+docs/verlauf-vertrag.md        Datenformat der Ansicht „Verlauf“ (Kopie aus dem Design-Guide)
 TrinkTrackerTests/             Swift Testing; FakeService als Server-Attrappe; MhVerlaufTests (XCTest, Guide)
 TrinkTrackerUITests/           XCUITest `ScreenshotTests` (nur für den Workflow „Bildschirmfotos“)
 .github/workflows/             ci.yml (Build + Unit-Tests + Release-Build), screenshots.yml (Bildschirmfotos)
@@ -190,6 +191,9 @@ Verlassen wird der Stand verworfen (`verwerfen()`).
     (`tools/einbauen_verlauf_ios.sh`) und werden hier nicht von Hand geändert.
     (Die Zahlen-Regel 9 gilt für die app-eigenen Ansichten; die Diagramme
     formatiert der Baustein wie die Webseite.)
+12. **Erklärtexte mitziehen.** Ändert sich ein Aufruf in `APIService`, eine Antwort, die die App liest, oder
+    eine Tabelle (lokal oder auf dem Server), werden im selben Zug `SettingsView.apiInfoText` bzw.
+    `dbInfoText` und der README-Abschnitt „REST-API & Datenmodell“ angepasst.
 
 ---
 
